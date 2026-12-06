@@ -539,7 +539,8 @@ function BoardEditor({ initial, onPlay, onSave, onExit, showToast, boards, onPla
           PRZYWRÓĆ ORYGINALNE
         </button>
       </div>
-      <button className="wbtn small edExit" onClick={onExit}>MENU</button>
+      {/* exit = the LOCOBOTS logo chip, top-left, EXACTLY like in the game */}
+      <button className="chip gtLogo edLogo" onClick={onExit} title="MENU" aria-label="Menu">LOCOBOTS</button>
     </div>
   )
 }
@@ -764,9 +765,13 @@ export function Menus({ screen, setScreen, save, setSettings, onPlayerName, onSt
     )
     return card('USTAWIENIA', null, onCloseSettings, (
       <>
-        <div className="wgrid2">
-          {t('musicOn', 'MUZYKA')}
-          {t('sfxOn', 'EFEKTY')}
+        {/* sound controls GROUPED in a titled container (wozzle pattern) */}
+        <div className="wgroup">
+          <div className="wgroupTitle">DŹWIĘK</div>
+          <div className="wgrid2">
+            {t('musicOn', 'MUZYKA')}
+            {t('sfxOn', 'EFEKTY')}
+          </div>
         </div>
         <div className="wgrid2">
           {t('trainerTime', 'INF CZAS')}
@@ -822,7 +827,7 @@ export function Menus({ screen, setScreen, save, setSettings, onPlayerName, onSt
             }
           }}
         >
-          {confirmLevels ? 'NA PEWNO? KLIKNIJ ZNOWU' : 'RESET LEVELI — DO PIERWSZEGO'}
+          {confirmLevels ? 'NA PEWNO? KLIKNIJ ZNOWU' : 'RESET LEVELI'}
         </button>
         <div className="buildStamp">BUILD {BUILD_ID}</div>
       </>
