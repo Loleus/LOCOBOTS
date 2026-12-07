@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Engine, type EngineEvents, type Phase } from './game/engine'
 import { useGameLoop } from './game/useGameLoop'
 import { invalidateStatic, preloadTileFiles } from './game/render'
+import { preloadGrounds } from './game/render/ground'
 import { music } from './game/audio'
 import { loadSaveChecked as loadSave, persist, submitScore, recordLevelBest, resetProgress, resetLevels, type SaveData, type Settings } from './game/storage'
 import { LEVEL_COUNT, PASSWORDS, gameLetterOf, gameStartLevel, levelName } from './game/level'
@@ -25,6 +26,12 @@ interface RunState {
 // (spinner + bar + the LUKAMI credit — the credit lives ONLY on the loading
 // screen, never over the menu/board where its link would eat taps)
 function hideLoadingScreen() {
+  // the WHOLE boot layer (backdrop + spinner + bar + credit) disappears in
+  // one paint — the spinner can never linger over rendered content
+  const b = document.getElementById('boot')
+  if (b) b.style.display = 'none'
+  // legacy safety: if a cached old index.html (no #boot wrapper) meets the
+  // new bundle, still hide the individual chrome elements
   const sp = document.getElementById('loading-spinner')
   if (sp) sp.style.display = 'none'
   const lb = document.getElementById('loadbar')
@@ -32,10 +39,38 @@ function hideLoadingScreen() {
   const c = document.getElementById('credits')
   if (c) { c.style.visibility = 'hidden'; c.style.pointerEvents = 'none' }
 }
-void preloadTileFiles((pct) => {
+// LOAD-ONCE (the user's contract: "wszystkie będą załadowane raz na
+// początku", no assets arriving after the loading screen hides): the tile/
+// robot files AND all 12 ground photo tiles load under the SAME bar (15
+// files total) — the first painted frame after the reveal is COMPLETE.
+const bootT0 = performance.now()
+let tilePct = 0
+let groundPct = 0
+let revealed = false
+const applyBootPct = () => {
+  const pct = (tilePct + groundPct) / 2
   const bar = document.getElementById('loadbar-fill')
   if (bar) bar.style.width = `${Math.round(pct * 100)}%`
-  if (pct >= 1) hideLoadingScreen()
+  if (pct >= 1 && !revealed) {
+    revealed = true
+    // reveal AFTER one frame has been composed: every asset's arrival
+    // dispatched resize -> the (atomic) preview redraw runs before the
+    // chrome hides, so what appears is already final
+    requestAnimationFrame(() => {
+      // the loader must be PERCEPTIBLE (the user: "w ogole nie pokazuje
+      // sie ekran loadera") — short floor, the rest is honest load time
+      const wait = Math.max(0, 400 - (performance.now() - bootT0))
+      window.setTimeout(hideLoadingScreen, wait)
+    })
+  }
+}
+void preloadTileFiles((pct) => {
+  tilePct = pct
+  applyBootPct()
+})
+void preloadGrounds((pct) => {
+  groundPct = pct
+  applyBootPct()
 })
 // failsafe: even if a file stalls, the loading chrome is gone after 6s
 setTimeout(hideLoadingScreen, 6000)
