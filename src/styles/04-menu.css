@@ -224,7 +224,7 @@
 .gameSide .stat { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #6d1703; }
 .gameSide .stat b { color: #6d1703; }
 
-/* credit link under the logo (PORTED BY LUKAMI) */
+/* credit link under the logo (©2026 LUKAMI) */
 .wsubLink { color: #c65a11; text-decoration: none; letter-spacing: 1px; }
 .wsubLink:hover { text-decoration: underline; color: #6d1703; }
 
