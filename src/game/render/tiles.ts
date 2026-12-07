@@ -9,14 +9,12 @@ export const TILE_K = 10 // vector tiles baked at 240px: always downsampled to t
 function drawStraightTile(ctx: CanvasRenderingContext2D, vertical: boolean, station: boolean, railsOnly = false) {
   // SLEEPERS under the rails — switch-tie geometry (half 3.4, width 2.2,
   // same colour) at 12±5.2 and 12±9.8 PLUS one on the tile centre (12):
-  // every track gets ties, INCLUDING the station rails (the user reminded
-  // three times; the depot blocks were what had to go, not the ties)
+  // every track gets ties, INCLUDING the station rails
   ctx.strokeStyle = '#241407'
   ctx.lineWidth = 2.2
   ctx.lineCap = 'butt'
   // EVEN 4.8px pitch: gaps identical WITHIN the tile (4.8) and ACROSS the
-  // seam ((24-21.6)+2.4 = 4.8) — the old 2.2/6.8/12/17.2/21.8 had 4.6/5.2/
-  // 5.2/4.6 gaps + a 4.4 seam gap = every tile boundary read as a jog
+  // seam ((24-21.6)+2.4 = 4.8)
   // railsOnly: skip the ties (the CROSS tile overlays two straights — two
   // tie sets at 90° read as a solid dark blob; one set + both rail sets)
   if (!railsOnly) for (const c of [2.4, 7.2, 12, 16.8, 21.6]) {
@@ -35,6 +33,8 @@ function drawStraightTile(ctx: CanvasRenderingContext2D, vertical: boolean, stat
 
 function drawCornerTile(ctx: CanvasRenderingContext2D, d1: Pt, d2: Pt, station: boolean) {
   const c = { x: 12, y: 12 }
+  // the elbow bend: inner rails meet at the inner point IP, outer rails run
+  // to the tangent points of the quarter-arc r=3.4 centred at IP.
   const perpToward = (u: Pt, toward: Pt) => {
     const p = { x: -u.y, y: u.x }
     return p.x * toward.x + p.y * toward.y > 0 ? p : { x: -p.x, y: -p.y }
@@ -42,11 +42,9 @@ function drawCornerTile(ctx: CanvasRenderingContext2D, d1: Pt, d2: Pt, station: 
   const p1 = perpToward(d1, d2)
   const p2 = perpToward(d2, d1)
   const IP = { x: c.x + (p1.x + p2.x) * 1.7, y: c.y + (p1.y + p2.y) * 1.7 }
-  // SLEEPERS: both arms anchored FROM THEIR EDGE at the straights' seam
-  // rhythm (2.4 / 7.2 into the tile = pitch 4.8 across BOTH seams) + ONE
-  // radial tie in the bend between them. (A single path-parameterised run
-  // cannot match both seams: the corner cuts ~0.7px off the 24px path.)
-  // Station corners included (ties live under every track).
+  // arm ties: 2.4 / 7.2 from each seam — the straights' even 4.8 pitch
+  // across both seams; station corners included (ties live under every
+  // track).
   ctx.strokeStyle = '#241407'
   ctx.lineWidth = 2.2
   ctx.lineCap = 'butt'
@@ -60,49 +58,40 @@ function drawCornerTile(ctx: CanvasRenderingContext2D, d1: Pt, d2: Pt, station: 
       ctx.stroke()
     }
   }
-  // ONE radial tie in the bend: sleepers on a curve run ALONG THE RADIUS
-  // from the arc centre IP — bisector direction between the two arms,
-  // spanning the track band (inner miter point .. just past the outer
-  // rail arc). Nothing pokes out; the bend reads as tied track.
+  // the bend tie: ONE radial tie on the bisector spanning the full track
+  // band — passes under BOTH rails and protrudes 1.15 past each rail edge,
+  // like a straight tie.
   {
     const sx = p1.x + p2.x
     const sy = p1.y + p2.y
     const l = Math.hypot(sx, sy) || 1
     const u = { x: -sx / l, y: -sy / l }
+    // full straight-tie length (6.8) along the bisector: 1.7 inside the
+    // inner rail to 5.1 out — protrudes 1.15 past each rail edge
     ctx.beginPath()
-    ctx.moveTo(IP.x + u.x * 1.0, IP.y + u.y * 1.0)
-    ctx.lineTo(IP.x + u.x * 3.2, IP.y + u.y * 3.2)
+    ctx.moveTo(IP.x - u.x * 1.7, IP.y - u.y * 1.7)
+    ctx.lineTo(IP.x + u.x * 5.1, IP.y + u.y * 5.1)
     ctx.stroke()
   }
+  // each rail ONE continuous path with a tangent fillet at the joint
+  // (arcTo): outer r=3.4 (vertex = the outer corner where the two edge rays
+  // meet), inner r=1.7 — no miter, no butt-cap gap.
   ctx.strokeStyle = THEME.rail
   ctx.lineWidth = 1.1
-  // inner rail of each arm: edge midpoint -> inner corner point (or the
-  // depot trim for stations)
-  for (const [d, p] of [
-    [d1, p1],
-    [d2, p2],
-  ] as const) {
-    ctx.beginPath()
-    ctx.moveTo(c.x + d.x * 12 + p.x * 1.7, c.y + d.y * 12 + p.y * 1.7)
-    ctx.lineTo(IP.x, IP.y)
-    ctx.stroke()
-  }
-  // outer rails: straight to the tangent points, quarter-arc between them
-  for (const p of [p1, p2]) {
-    ctx.beginPath()
-    ctx.moveTo(c.x + (p === p1 ? d1 : d2).x * 12 - p.x * 1.7, c.y + (p === p1 ? d1 : d2).y * 12 - p.y * 1.7)
-    ctx.lineTo(IP.x - p.x * 3.4, IP.y - p.y * 3.4)
-    ctx.stroke()
-  }
-  const T1 = { x: IP.x - p1.x * 3.4, y: IP.y - p1.y * 3.4 }
-  const T2 = { x: IP.x - p2.x * 3.4, y: IP.y - p2.y * 3.4 }
-  const a1 = Math.atan2(T1.y - IP.y, T1.x - IP.x)
-  const a2 = Math.atan2(T2.y - IP.y, T2.x - IP.x)
-  let diff = a2 - a1
-  while (diff > Math.PI) diff -= 2 * Math.PI
-  while (diff < -Math.PI) diff += 2 * Math.PI
+  const IA = { x: c.x + d1.x * 12 + p1.x * 1.7, y: c.y + d1.y * 12 + p1.y * 1.7 }
+  const IB = { x: c.x + d2.x * 12 + p2.x * 1.7, y: c.y + d2.y * 12 + p2.y * 1.7 }
   ctx.beginPath()
-  ctx.arc(IP.x, IP.y, 3.4, a1, a2, diff < 0)
+  ctx.moveTo(IA.x, IA.y)
+  ctx.arcTo(IP.x, IP.y, IB.x, IB.y, 1.7)
+  ctx.lineTo(IB.x, IB.y)
+  ctx.stroke()
+  const OA = { x: c.x + d1.x * 12 - p1.x * 1.7, y: c.y + d1.y * 12 - p1.y * 1.7 }
+  const OB = { x: c.x + d2.x * 12 - p2.x * 1.7, y: c.y + d2.y * 12 - p2.y * 1.7 }
+  const OC = { x: IP.x - (p1.x + p2.x) * 3.4, y: IP.y - (p1.y + p2.y) * 3.4 }
+  ctx.beginPath()
+  ctx.moveTo(OA.x, OA.y)
+  ctx.arcTo(OC.x, OC.y, OB.x, OB.y, 3.4)
+  ctx.lineTo(OB.x, OB.y)
   ctx.stroke()
 }
 

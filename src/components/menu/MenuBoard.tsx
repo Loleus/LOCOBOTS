@@ -1,45 +1,55 @@
-/** Board PREVIEW under the menu (moved verbatim from Menus.tsx): the selected
- *  board is built and rendered (fit like the game screen, centered) but NOT
- *  stepped - the game has NOT started until START. Follows the level SELECT. */
-import { useEffect, useRef } from 'react'
+/** Board PREVIEW under the menu: the selected board is built and rendered
+ *  (fit like the game screen, centered) but NOT stepped — the game has NOT
+ *  started until START. Follows the level SELECT dropdown. */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Engine, type EngineEvents } from '../../game/engine'
 import { renderFrame } from '../../game/render'
 
-/**
- * Board PREVIEW under the menu: the selected board is built and rendered
- * (fit like the game screen, centered) but NOT stepped — the game has NOT
- * started until START. Follows the level SELECT dropdown.
- */
 export function MenuBoard({ levelIdx1 }: { levelIdx1: number }) {
   const ref = useRef<HTMLCanvasElement | null>(null)
-  useEffect(() => {
-    const canvas = ref.current
-    if (!canvas) return
+  const engineRef = useRef<Engine | null>(null)
+  const [fitTick, setFitTick] = useState(0)
+  // one preview engine per level, created pre-paint and never recreated by a
+  // refit; the engine is NEVER stepped — the preview goes through the REAL
+  // renderer (renderFrame) so switch tiles are visible at their initial
+  // states; no robots — the game starts only on START
+  useLayoutEffect(() => {
     const noop = () => {}
     const events: EngineEvents = { onDeliver: noop, onCrash: noop, onLevelClear: noop, onGameOver: noop, onTick: noop }
-    // the engine is NEVER stepped: the preview goes through the REAL renderer
-    // (renderFrame), so switch tiles ARE visible (dynamic layer) at their
-    // initial states; no robots — the game starts only on START
-    const engine = new Engine(levelIdx1, 0, events, Math.random, { infiniteTime: true, scoring: false })
-    const draw = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 3)
-      const parent = canvas.parentElement
-      if (!parent) return
-      const availW = Math.max(200, parent.clientWidth)
-      const availH = Math.min(1000, Math.max(200, parent.clientHeight))
-      // cap: the preview canvas is absolutely positioned WITHOUT max-width —
-      // an unclamped scale on a tall page made it wider than the card
-      const scale = Math.min(availW / engine.level.widthPx, availH / engine.level.heightPx, 6)
-      try {
-        renderFrame(canvas, engine, 0, { scale, cursor: null, hoverJunction: -1, showTargets: false })
-      } catch (err) {
-        console.error('MenuBoard render failed for level', levelIdx1, err)
-      }
-    }
-    draw()
-    window.addEventListener('resize', draw)
-    return () => window.removeEventListener('resize', draw)
+    engineRef.current = new Engine(levelIdx1, 0, events, Math.random, { infiniteTime: true, scoring: false })
+    return () => { engineRef.current = null }
   }, [levelIdx1])
+  // the fullscreenchange event fires BEFORE the UA applies the fullscreen
+  // viewport dims — the refit is deferred two frames so the measurement
+  // below reads the settled viewport; this handler does the only state bump
+  useEffect(() => {
+    const bump = () => requestAnimationFrame(() => requestAnimationFrame(() => setFitTick((t) => t + 1)))
+    document.addEventListener('fullscreenchange', bump)
+    document.addEventListener('webkitfullscreenchange', bump)
+    return () => {
+      document.removeEventListener('fullscreenchange', bump)
+      document.removeEventListener('webkitfullscreenchange', bump)
+    }
+  }, [])
+  // pre-paint draw (useLayoutEffect — before the browser paints): measures
+  // the viewport (the fixed-inset wrapper spans it) on every commit — mount,
+  // window resize, fullscreen toggle — and paints ONE complete frame
+  useLayoutEffect(() => {
+    const canvas = ref.current
+    const engine = engineRef.current
+    if (!canvas || !engine) return
+    const availW = Math.max(200, window.innerWidth)
+    const availH = Math.max(200, window.innerHeight)
+    const scale = Math.min(availW / engine.level.widthPx, availH / engine.level.heightPx, 6)
+    try {
+      renderFrame(canvas, engine, 0, { scale, cursor: null, hoverJunction: -1, showTargets: false })
+    } catch (err) {
+      console.error('MenuBoard render failed for level', levelIdx1, err)
+    }
+    const onResize = () => setFitTick((t) => t + 1)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [levelIdx1, fitTick])
   return (
     <>
       <canvas ref={ref} className="menuBoard" />

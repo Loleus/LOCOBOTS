@@ -73,3 +73,36 @@ export function groundSheet(level: LevelGraph): HTMLImageElement | null {
   }
   return img.complete && img.naturalWidth > 0 ? img : null
 }
+
+/** BOOT PRELOAD of all 12 ground photo tiles into the SAME groundTiles map
+ *  groundSheet reads — the first painted frame has every photo tile (no
+ *  flat-colour fallback). Progress 0..1 over the 12 files. */
+export function preloadGrounds(onPct?: (pct: number) => void): Promise<void> {
+  if (typeof document === 'undefined') return Promise.resolve()
+  const letters = Object.keys(GAME_SETS)
+  let loaded = 0
+  return new Promise<void>((resolve) => {
+    const fin = () => {
+      loaded++
+      onPct?.(Math.min(1, loaded / letters.length))
+      if (loaded >= letters.length) resolve()
+    }
+    for (const key of letters) {
+      if (groundTiles.has(key)) {
+        fin()
+        continue
+      }
+      const img = new Image()
+      img.onload = () => {
+        // the same arrival path as groundSheet: static layers baked without
+        // this photo rebuild, previews rekick via resize
+        invalidateStatic()
+        window.dispatchEvent(new Event('resize'))
+        fin()
+      }
+      img.onerror = fin
+      img.src = gfxUrl(`gfx/ground-${key}.jpg`)
+      groundTiles.set(key, img)
+    }
+  })
+}
